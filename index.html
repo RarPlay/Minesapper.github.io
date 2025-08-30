@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Minesweeper — Nightfall</title>
+<style>
+  :root{
+    /* Color system (dark default) */
+    --bg: #0b0f12;
+    --panel: #0f1720;
+    --muted: #9aa5b1;
+    --accent: #7dd3fc;
+    --danger: #ff6b6b;
+    --success: #7ef3a2;
+    --glass: rgba(255,255,255,0.03);
+    --cell-size: 36px;
+    --gap: 6px;
+    --radius: 10px;
+    --shadow: 0 6px 18px rgba(2,6,12,0.6);
+    --glass-border: rgba(255,255,255,0.03);
+    --text: #e6eef6;
+    --elevation: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.25));
+    --transition-fast: 160ms;
+    --transition-slow: 320ms;
+    --win: #ffd166;
+  }
+  :root.light {
+    --bg: #f4f7fb;
+    --panel: #ffffff;
+    --muted: #5b6770;
+    --accent: #0ea5b7;
+    --danger: #ef4444;
+    --success: #059669;
+    --glass: rgba(0,0,0,0.03);
+    --glass-border: rgba(0,0,0,0.06);
+    --text: #0b1220;
+    --elevation: linear-gradient(180deg, rgba(255,255,255,0.7), rgba(0,0,0,0.03));
+    --shadow: 0 6px 18px rgba(10,14,20,0.06);
+    --win: #b45309;
+  }
+
+  /* Basic layout */
+  html,body{
+    height:100%;
+    margin:0;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    background: radial-gradient(1200px 600px at 10% 10%, rgba(125,211,252,0.03), transparent),
+                radial-gradient(1000px 500px at 90% 90%, rgba(126,240,162,0.015), transparent),
+                var(--bg);
+    color:var(--text);
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+  }
+
+  .app {
+    max-width:1200px;
+    margin:28px auto;
+    padding:20px;
+    display:flex;
+    gap:20px;
+    align-items:flex-start;
+  }
+
+  header.bar{
+    width:100%;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    margin-bottom:18px;
+  }
+
+  .title {
+    display:flex;
+    gap:12px;
+    align-items:center;
+  }
+  .logo {
+    width:40px;height:40px;border-radius:8px;
+    background:linear-gradient(135deg,var(--accent),var(--win));
+    box-shadow:var(--shadow);
+    display:grid;place-items:center;font-weight:700;color:rgba(0,0,0,0.6);
+    transform:translateY(-1px);
+  }
+  h1 {
+    margin:0;font-size:18px;letter-spacing:0.2px;
+  }
+  .subtitle {font-size:12px;color:var(--muted);margin-top:2px}
+
+  .controls {
+    display:flex;
+    gap:10px;
+    align-items:center;
+  }
+
+  .control, .btn {
+    background:var(--panel);
+    border:1px solid var(--glass-border);
+    padding:8px 12px;border-radius:10px;
+    box-shadow:var(--shadow);
+    display:inline-flex;gap:8px;align-items:center;
+    transition:transform var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
+    color:var(--text);
+  }
+  .control:focus, .btn:focus {outline:2px solid rgba(125,211,252,0.14)}
+  .control:hover{ transform:translateY(-3px) }
+  .btn:hover{ transform:translateY(-3px) }
+  .btn:active, .control:active { transform:translateY(0); box-shadow:none }
+
+  select.difficulty {
+    background:transparent;border:0;color:var(--text);
+    font-weight:600;
+    appearance:none;padding-right:16px;
+  }
+
+  .restart-btn {
+    display:flex;align-items:center;gap:8px;
+    cursor:pointer;
+  }
+
+  .sidebar {
+    min-width:220px;
+    max-width:260px;
+    background:var(--panel);
+    border-radius:var(--radius);
+    padding:12px;
+    box-shadow:var(--shadow);
+    border:1px solid var(--glass-border);
+    display:flex;flex-direction:column;gap:12px;
+  }
+  .status {
+    display:flex;justify-content:space-between;align-items:center;
+  }
+  .meter {
+    display:flex;gap:8px;align-items:center;
+  }
+
+  .counter {
+    font-weight:700;font-size:20px;background:var(--glass);padding:8px 12px;border-radius:10px;
+    border:1px solid rgba(255,255,255,0.02);
+    min-width:86px;text-align:center;
+  }
+
+  .board-wrap {
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    align-items:center;
+    width:100%;
+  }
+
+  .board {
+    display:grid;
+    gap:var(--gap);
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.06));
+    padding:12px;
+    border-radius:14px;
+    border:1px solid var(--glass-border);
+    box-shadow:var(--shadow);
+    touch-action: manipulation;
+  }
+
+  /* Cell button */
+  .cell {
+    width:var(--cell-size);
+    height:var(--cell-size);
+    display:inline-grid;
+    place-items:center;
+    border-radius:8px;
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.06));
+    border:1px solid rgba(255,255,255,0.02);
+    color:var(--text);
+    font-weight:700;
+    font-size:14px;
+    user-select:none;
+    transition:transform var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast), opacity var(--transition-fast);
+    box-shadow: 0 6px 12px rgba(2,6,12,0.35);
+  }
+  .cell:hover { transform: translateY(-4px) scale(1.01) }
+  .cell:active { transform: translateY(0px) scale(.995) }
+  .cell.revealed {
+    background: linear-gradient(180deg, rgba(255,255,255,0.01), rgba(0,0,0,0.12));
+    transform: none;
+    box-shadow: none;
+    border:1px solid rgba(0,0,0,0.08);
+  }
+  .cell.flagged { background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.06)); }
+  .cell.exploded { background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,107,107,0.12)); box-shadow: 0 8px 20px rgba(255,107,107,0.12) inset; }
+  .cell.mine { background: linear-gradient(180deg, rgba(255,255,255,0.01), rgba(0,0,0,0.06)); }
+
+  .cell.revealdrop {
+    animation: reveal .18s ease-out both;
+  }
+  @keyframes reveal {
+    from { transform: translateY(-8px); opacity:0 }
+    to { transform:none; opacity:1 }
+  }
+
+  /* numbers colors */
+  .n1{ color:#7cc5ff } .n2{ color:#8ef7b4 } .n3{ color:#ffd08a } .n4{ color:#ffb5d6 } .n5{ color:#ff9b9b } .n6{ color:#c8a1ff } .n7{ color:#a3baca } .n8{ color:#d0d6de }
+
+  /* Game over shake */
+  .board.shake { animation: shake 700ms ease-in-out; }
+  @keyframes shake {
+    10% { transform: translateX(-6px) }
+    20% { transform: translateX(6px) }
+    30% { transform: translateX(-6px) }
+    40% { transform: translateX(6px) }
+    50% { transform: translateX(-4px) }
+    60% { transform: translateX(4px) }
+    100% { transform: translateX(0) }
+  }
+
+  /* win overlay */
+  .overlay {
+    position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;
+  }
+  .win-badge {
+    pointer-events:auto;
+    background:linear-gradient(135deg,var(--win),var(--accent));
+    color:rgba(0,0,0,0.7);
+    padding:12px 18px;border-radius:14px;font-weight:800;box-shadow:var(--shadow);
+    display:flex;gap:10px;align-items:center;
+  }
+
+  /* responsive */
+  @media (max-width:900px){
+    .app{ padding:12px; flex-direction:column; align-items:stretch; }
+    .sidebar { order:2; width:100%; display:flex;flex-direction:row;justify-content:space-between; padding:10px }
+    .board-wrap { order:1 }
+    :root { --cell-size:34px; --gap:5px }
+  }
+  @media (max-width:420px){
+    :root { --cell-size:30px; --gap:4px }
+    h1 { font-size:16px }
+  }
+
+  /* tiny helpers */
+  .muted{ color:var(--muted); font-size:13px }
+  .small{ font-size:13px }
+  .center{ display:flex;align-items:center;gap:8px }
+  .hidden{display:none}
+  .sr-only{ position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0 }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div style="flex:1;">
+    <header class="bar">
+      <div class="title">
+        <div class="logo" aria-hidden="true">M</div>
+        <div>
+          <h1>Minesweeper — Nightfall</h1>
+          <div class="subtitle muted">Classic minesweeper with a modern look</div>
+        </div>
+      </div>
+
+      <div class="controls" role="region" aria-label="Game controls">
+        <div class="control" title="Difficulty">
+          <label for="difficulty" class="sr-only">Difficulty</label>
+          <select id="difficulty" class="difficulty" aria-label="Select difficulty">
+            <option value="easy">Easy — 9×9 • 10 mines</option>
+            <option value="normal" selected>Normal — 16×16 • 40 mines</option>
+            <option value="hard">Hard — 24×24 • 99 mines</option>
+          </select>
+        </div>
+
+        <button id="themeToggle" class="control btn" title="Toggle theme" aria-pressed="false">Theme</button>
+
+        <div class="control restart-btn btn" id="restart" role="button" tabindex="0" aria-label="Restart game">
+          ⟳ Restart
+        </div>
+      </div>
+    </header>
+
+    <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
+      <div class="board-wrap">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+          <div class="meter">
+            <div class="muted small">Mines left</div>
+            <div id="minesCount" class="counter" aria-live="polite">0</div>
+          </div>
+          <div class="meter">
+            <div class="muted small">Timer</div>
+            <div id="timer" class="counter" aria-live="polite">0</div>
+          </div>
+          <div id="highscore" class="muted small" style="margin-left:12px"></div>
+        </div>
+
+        <main id="boardContainer" aria-label="Minesweeper board">
+          <!-- board injected here -->
+        </main>
+      </div>
+
+      <aside class="sidebar" aria-label="Game information">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div class="muted">How to play</div>
+              <div class="small muted" style="margin-top:6px">Left-click to reveal, right-click (or long-press) to flag. Double-click a number to quick-open neighbors.</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:auto">
+          <div style="display:flex;justify-content:space-between">
+            <div class="muted">Status</div>
+            <div id="statusText" class="small muted">Ready</div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between">
+            <div class="muted">Controls</div>
+            <div class="small muted">Arrows • Enter/Space • F</div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between">
+            <div class="muted">Win bonus</div>
+            <div id="bestTime" class="small muted">—</div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- overlay for win/confetti -->
+<div class="overlay" id="overlay" aria-hidden="true"></div>
+
+<!-- Optional: audio (commented out) -->
+<!--
+<audio id="snd-reveal" src="..."></audio>
+<audio id="snd-flag" src="..."></audio>
+-->
+
+<script>
+/*
+  Minesweeper single-file implementation
+  - Accessibility-minded (buttons, ARIA)
+  - Single safe-first-click
+  - Responsive, keyboard & mobile support
+  - Comments explain non-obvious parts
+*/
+
+/* ===== Config & state ===== */
+const DIFFICULTIES = {
+  easy:  {cols:9,  rows:9,  mines:10},
+  normal:{cols:16, rows:16, mines:40},
+  hard:  {cols:24, rows:24, mines:99}
+};
+
+let state = {
+  rows: 16, cols: 16, mines: 40,
+  grid: [],        // array of cell objects
+  firstClick: true,
+  started: false,
+  stopped: false,
+  flags: 0,
+  minesPlaced: false,
+  timer: null,
+  time: 0,
+  focused: {r:0,c:0},
+  lastTap: {t:0, r:-1, c:-1},
+  longPressTimer: null
+};
+
+/* ===== DOM elements ===== */
+const difficultySelect = document.getElementById('difficulty');
+const restartBtn = document.getElementById('restart');
+const boardContainer = document.getElementById('boardContainer');
+const minesCountEl = document.getElementById('minesCount');
+const timerEl = document.getElementById('timer');
+const statusText = document.getElementById('statusText');
+const overlay = document.getElementById('overlay');
+const themeToggle = document.getElementById('themeToggle');
+const highscoreEl = document.getElementById('highscore');
+const bestTimeEl = document.getElementById('bestTime');
+
+const STORAGE_KEY = 'ms_highscores_v1';
+
+/* ===== Utilities ===== */
+const uid = (r,c) => `${r}:${c}`;
+const parseUID = (id) => id.split(':').map(Number);
+const randInt = (n) => Math.floor(Math.random()*n);
+
+function clamp(v,min,max){ return Math.max(min, Math.min(max, v)); }
+
+/* ===== Grid & game mechanics ===== */
+
+/* Build grid data structure and DOM grid */
+function buildGrid(rows, cols) {
+  state.rows = rows; state.cols = cols;
+  state.grid = new Array(rows);
+  for(let r=0;r<rows;r++){
+    state.grid[r]=new Array(cols);
+    for(let c=0;c<cols;c++){
+      state.grid[r][c] = {
+        r,c,
+        mine:false,
+        revealed:false,
+        flagged:false,
+        adjacent:0,
+        el:null
+      };
+    }
+  }
+
+  // Build DOM
+  boardContainer.innerHTML = '';
+  const board = document.createElement('div');
+  board.className = 'board';
+  board.setAttribute('role','grid');
+  board.style.gridTemplateColumns = `repeat(${cols}, var(--cell-size))`;
+  board.style.gridTemplateRows = `repeat(${rows}, var(--cell-size))`;
+  boardContainer.appendChild(board);
+
+  // For performance, create elements in a DocumentFragment
+  const frag = document.createDocumentFragment();
+  for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+      const cell = state.grid[r][c];
+      const btn = document.createElement('button');
+      btn.className = 'cell';
+      btn.type = 'button';
+      btn.setAttribute('aria-label',`Cell ${r+1}, ${c+1}`);
+      btn.setAttribute('role','gridcell');
+      btn.dataset.pos = uid(r,c);
+      btn.tabIndex = 0;
+      // Events
+      btn.addEventListener('click', onCellLeftClick);
+      btn.addEventListener('contextmenu', onCellRightClick);
+      btn.addEventListener('dblclick', onCellDoubleClick);
+      btn.addEventListener('keydown', onCellKeyDown);
+      // Pointer events: for long-press and preventing double-tap delay
+      btn.addEventListener('pointerdown', onPointerDown);
+      btn.addEventListener('pointerup', onPointerUp);
+      btn.addEventListener('pointercancel', onPointerCancel);
+      btn.addEventListener('pointerleave', onPointerCancel);
+      cell.el = btn;
+      frag.appendChild(btn);
+    }
+  }
+  board.appendChild(frag);
+
+  // store reference to board for animation state
+  state.boardEl = board;
+}
+
+/* Place mines after first click — exclude the clicked cell and its neighbors */
+function placeMines(excludeR, excludeC) {
+  const total = state.rows * state.cols;
+  const minesToPlace = state.mines;
+  const forbidden = new Set();
+  for(let dr=-1; dr<=1; dr++){
+    for(let dc=-1; dc<=1; dc++){
+      const r = excludeR + dr, c = excludeC + dc;
+      if(r>=0 && r<state.rows && c>=0 && c<state.cols) forbidden.add(uid(r,c));
+    }
+  }
+
+  let placed=0;
+  while(placed < minesToPlace){
+    const idx = randInt(total);
+    const r = Math.floor(idx / state.cols);
+    const c = idx % state.cols;
+    const id = uid(r,c);
+    if(forbidden.has(id)) continue;
+    const cell = state.grid[r][c];
+    if(cell.mine) continue;
+    cell.mine = true;
+    placed++;
+  }
+
+  // calculate adjacent counts
+  for(let r=0;r<state.rows;r++){
+    for(let c=0;c<state.cols;c++){
+      let cnt=0;
+      for(let dr=-1;dr<=1;dr++){
+        for(let dc=-1;dc<=1;dc++){
+          if(dr===0 && dc===0) continue;
+          const rr=r+dr, cc=c+dc;
+          if(rr>=0 && rr<state.rows && cc>=0 && cc<state.cols && state.grid[rr][cc].mine) cnt++;
+        }
+      }
+      state.grid[r][c].adjacent = cnt;
+    }
+  }
+
+  state.minesPlaced = true;
+}
+
+/* Reveal cell (left click). Returns false if nothing changed. */
+function revealCell(r,c, revealReason = 'user') {
+  const cell = state.grid[r][c];
+  if(!cell || cell.revealed || cell.flagged || state.stopped) return false;
+  cell.revealed = true;
+  const el = cell.el;
+  el.classList.add('revealed','revealdrop');
+  el.removeAttribute('aria-pressed');
+  el.setAttribute('aria-label', `Revealed cell ${r+1}, ${c+1}`);
+  if(cell.mine){
+    el.classList.add('mine','exploded');
+    el.textContent = '💣';
+    // game over
+    onLose(r,c);
+    return true;
+  }
+
+  if(cell.adjacent>0){
+    el.textContent = cell.adjacent;
+    el.classList.add('n'+cell.adjacent);
+  } else {
+    el.textContent = '';
+  }
+
+  // If zero, flood-fill neighbors
+  if(cell.adjacent===0){
+    floodReveal(r,c);
+  }
+
+  // After each reveal, check win condition
+  checkWin();
+
+  return true;
+}
+
+/* Flood-fill reveal zeros using BFS to avoid recursion */
+function floodReveal(sr, sc){
+  const q = [[sr,sc]];
+  const seen = new Set([uid(sr,sc)]);
+  while(q.length){
+    const [r,c] = q.shift();
+    for(let dr=-1;dr<=1;dr++){
+      for(let dc=-1;dc<=1;dc++){
+        const rr=r+dr, cc=c+dc;
+        if(rr<0||rr>=state.rows||cc<0||cc>=state.cols) continue;
+        const key=uid(rr,cc);
+        if(seen.has(key)) continue;
+        const cell = state.grid[rr][cc];
+        if(cell.flagged || cell.revealed) { seen.add(key); continue; }
+        cell.revealed = true;
+        const el = cell.el;
+        el.classList.add('revealed','revealdrop');
+        if(cell.mine){
+          // if flood hits a mine — this shouldn't happen as mines were excluded from first-click zone
+          el.classList.add('mine');
+          el.textContent = '💣';
+        } else if(cell.adjacent>0){
+          el.textContent = cell.adjacent;
+          el.classList.add('n'+cell.adjacent);
+        }
+        if(cell.adjacent===0){
+          q.push([rr,cc]);
+        }
+        seen.add(key);
+      }
+    }
+  }
+}
+
+/* Toggle flag on right-click or long-press */
+function toggleFlag(r,c, user=true){
+  if(state.stopped) return false;
+  const cell = state.grid[r][c];
+  if(!cell || cell.revealed) return false;
+  cell.flagged = !cell.flagged;
+  const el = cell.el;
+  if(cell.flagged){
+    el.classList.add('flagged');
+    el.textContent = '🚩';
+    state.flags++;
+    // playFlagSound();
+  } else {
+    el.classList.remove('flagged');
+    el.textContent = '';
+    state.flags--;
+  }
+  updateMinesLeft();
+  // if user action, maybe check win (placing last flag)
+  if(user) checkWin();
+  return true;
+}
+
+/* Quick-open: double-click on a revealed number to reveal neighbors if flags match */
+function quickOpen(r,c){
+  const cell = state.grid[r][c];
+  if(!cell || !cell.revealed || cell.adjacent===0) return;
+  let flagged=0, total=0;
+  const neighbors=[];
+  for(let dr=-1;dr<=1;dr++){
+    for(let dc=-1;dc<=1;dc++){
+      if(dr===0 && dc===0) continue;
+      const rr=r+dr, cc=c+dc;
+      if(rr<0||rr>=state.rows||cc<0||cc>=state.cols) continue;
+      total++;
+      const nb = state.grid[rr][cc];
+      neighbors.push(nb);
+      if(nb.flagged) flagged++;
+    }
+  }
+  if(flagged === cell.adjacent){
+    // reveal non-flagged neighbors
+    for(const nb of neighbors){
+      if(!nb.flagged && !nb.revealed){
+        revealCell(nb.r, nb.c, 'quickopen');
+      }
+    }
+  } else {
+    // optional: give small feedback like a pulse; (kept simple)
+    // flash
+    cell.el.animate([{transform:'scale(1)'},{transform:'scale(0.98)'},{transform:'scale(1)'}],{duration:120});
+  }
+}
+
+/* Check win: all non-mine cells revealed OR all mines flagged & correct */
+function checkWin(){
+  if(state.stopped) return;
+  let allRevealed = true;
+  for(let r=0;r<state.rows;r++){
+    for(let c=0;c<state.cols;c++){
+      const cell = state.grid[r][c];
+      if(!cell.mine && !cell.revealed) { allRevealed = false; break; }
+    }
+    if(!allRevealed) break;
+  }
+  if(allRevealed){
+    onWin();
+  }
+}
+
+/* ===== Game Start / End Handling ===== */
+
+function startTimer(){
+  if(state.timer) return;
+  state.time = 0;
+  timerEl.textContent = '0';
+  state.timer = setInterval(()=>{
+    state.time++;
+    timerEl.textContent = String(state.time);
+  }, 1000);
+  state.started = true;
+  statusText.textContent = 'Playing';
+}
+
+/* Stop timer & optionally clear */
+function stopTimer(){
+  if(state.timer){ clearInterval(state.timer); state.timer = null; }
+  state.started = false;
+}
+
+/* Reveal all mines on loss; highlight exploded; play shake */
+function onLose(explodedR, explodedC){
+  state.stopped = true;
+  stopTimer();
+  statusText.textContent = 'Game Over';
+  // reveal mines
+  for(let r=0;r<state.rows;r++){
+    for(let c=0;c<state.cols;c++){
+      const cell = state.grid[r][c];
+      if(cell.mine && !cell.revealed){
+        const el = cell.el;
+        el.classList.add('revealed','mine');
+        if(!cell.flagged) el.textContent = '💣';
+      } else if (cell.flagged && !cell.mine) {
+        // misflagged
+        cell.el.textContent = '✖';
+        cell.el.classList.add('revealed');
+      }
+    }
+  }
+  // exploded animation
+  const explodedCell = state.grid[explodedR][explodedC];
+  if(explodedCell) explodedCell.el.classList.add('exploded');
+
+  // shake board
+  state.boardEl.classList.add('shake');
+  // small timeout to let animation run
+  setTimeout(()=> state.boardEl.classList.remove('shake'), 800);
+}
+
+/* On win: run confetti, show badge, stop interaction */
+function onWin(){
+  state.stopped = true;
+  stopTimer();
+  statusText.textContent = 'Winner';
+  // mark all mines as flagged (if not already)
+  for(let r=0;r<state.rows;r++){
+    for(let c=0;c<state.cols;c++){
+      const cell = state.grid[r][c];
+      if(cell.mine && !cell.flagged){
+        cell.flagged = true;
+        cell.el.classList.add('flagged');
+        cell.el.textContent = '🚩';
+      }
+    }
+  }
+  // show win badge and confetti
+  showWinBadge();
+  runConfetti();
+  // record highscore
+  saveHighscore();
+}
+
+/* ===== UI helpers ===== */
+
+function updateMinesLeft(){
+  const minesLeft = Math.max(0, state.mines - state.flags);
+  minesCountEl.textContent = String(minesLeft);
+}
+
+/* Reset game state for current difficulty */
+function resetGame(autoStart=false){
+  // stop timers & states
+  stopTimer();
+  state.firstClick = true;
+  state.started = false;
+  state.stopped = false;
+  state.flags = 0;
+  state.minesPlaced = false;
+  state.time = 0;
+  timerEl.textContent = '0';
+  state.boardEl && state.boardEl.classList.remove('shake');
+  statusText.textContent = 'Ready';
+  buildGrid(state.rows, state.cols);
+  updateMinesLeft();
+  loadHighscore();
+  // if autoStart false wait for first click
+}
+
+/* Initialize configuration from difficulty selection */
+function applyDifficulty(name){
+  const cfg = DIFFICULTIES[name];
+  state.rows = cfg.rows;
+  state.cols = cfg.cols;
+  state.mines = cfg.mines;
+  // update layout css variable for grid width (optional)
+  resetGame();
+}
+
+/* ===== Event handlers ===== */
+
+function onCellLeftClick(e){
+  // left click reveals
+  const pos = e.currentTarget.dataset.pos;
+  const [r,c] = parseUID(pos);
+  // first click: plant mines excluding this cell and neighbors
+  if(state.firstClick){
+    placeMines(r,c);
+    state.firstClick = false;
+    startTimer();
+  }
+  // reveal
+  revealCell(r,c,'click');
+
+  // handle double-tap detection for mobile
+  const now = performance.now();
+  const last = state.lastTap;
+  if(now - last.t < 350 && last.r === r && last.c === c){
+    // double-tap detected
+    quickOpen(r,c);
+    last.t = 0;
+  } else {
+    last.t = now; last.r = r; last.c = c;
+  }
+}
+
+function onCellRightClick(e){
+  // prevent context menu
+  e.preventDefault();
+  const pos = e.currentTarget.dataset.pos;
+  const [r,c] = parseUID(pos);
+  // If first click — do not place mines on a right-click; only flags allowed
+  toggleFlag(r,c);
+}
+
+function onCellDoubleClick(e){
+  const pos = e.currentTarget.dataset.pos;
+  const [r,c] = parseUID(pos);
+  quickOpen(r,c);
+}
+
+/* Keyboard controls for focused cell */
+function onCellKeyDown(e){
+  const el = e.currentTarget;
+  const [r,c] = parseUID(el.dataset.pos);
+  switch(e.key){
+    case 'ArrowUp': e.preventDefault(); focusCell(r-1,c); break;
+    case 'ArrowDown': e.preventDefault(); focusCell(r+1,c); break;
+    case 'ArrowLeft': e.preventDefault(); focusCell(r,c-1); break;
+    case 'ArrowRight': e.preventDefault(); focusCell(r,c+1); break;
+    case 'Enter':
+    case ' ': e.preventDefault(); el.click(); break;
+    case 'f':
+    case 'F': e.preventDefault(); toggleFlag(r,c); break;
+    case 'd':
+    case 'D':
+      // debug helper to reveal (disabled in prod) - left intentionally commented
+      // revealCell(r,c);
+      break;
+  }
+}
+
+/* Focus management */
+function focusCell(r,c){
+  r = clamp(r,0,state.rows-1);
+  c = clamp(c,0,state.cols-1);
+  const el = state.grid[r][c].el;
+  el.focus();
+  state.focused = {r,c};
+}
+
+/* Pointer handlers for long-press */
+function onPointerDown(e){
+  const el = e.currentTarget;
+  // right-click handled differently; ignore non-primary buttons
+  if(e.pointerType === 'mouse' && e.button !== 0) return;
+  // set pointer capture to avoid losing pointer events
+  try { el.setPointerCapture(e.pointerId); } catch(_) {}
+  // start long-press timer for flagging (mobile)
+  state.longPressTimer = setTimeout(()=> {
+    // treat as flag
+    const [r,c] = parseUID(el.dataset.pos);
+    toggleFlag(r,c);
+    // simulate visual feedback
+    el.animate([{transform:'scale(0.98)'},{transform:'scale(1)'}],{duration:220});
+  }, 600);
+}
+
+function onPointerUp(e){
+  const el = e.currentTarget;
+  try { el.releasePointerCapture(e.pointerId); } catch(_) {}
+  if(state.longPressTimer){ clearTimeout(state.longPressTimer); state.longPressTimer = null; }
+}
+
+function onPointerCancel(e){
+  if(state.longPressTimer){ clearTimeout(state.longPressTimer); state.longPressTimer = null; }
+}
+
+/* ===== Highscores (localStorage) ===== */
+function loadHighscore(){
+  const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+  const key = difficultySelect.value;
+  const best = data[key];
+  if(best){
+    highscoreEl.textContent = `Best: ${best}s`;
+    bestTimeEl.textContent = `${best}s`;
+  } else {
+    highscoreEl.textContent = '';
+    bestTimeEl.textContent = '—';
+  }
+}
+
+function saveHighscore(){
+  const key = difficultySelect.value;
+  const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+  const prev = data[key];
+  if(!prev || state.time < prev){
+    data[key] = state.time;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }
+  loadHighscore();
+}
+
+/* ===== Win badge & confetti ===== */
+function showWinBadge(){
+  overlay.innerHTML = '';
+  const badge = document.createElement('div');
+  badge.className = 'win-badge';
+  badge.textContent = `🏆 You won in ${state.time}s`;
+  const r = document.createElement('button');
+  r.className = 'control btn';
+  r.textContent = 'Play Again';
+  r.addEventListener('click', ()=> restart());
+  badge.appendChild(r);
+  overlay.appendChild(badge);
+  overlay.style.pointerEvents = 'auto';
+  overlay.setAttribute('aria-hidden','false');
+}
+
+function clearOverlay(){
+  overlay.innerHTML = '';
+  overlay.style.pointerEvents = 'none';
+  overlay.setAttribute('aria-hidden','true');
+}
+
+/* Lightweight confetti using canvas */
+function runConfetti(){
+  const canvas = document.createElement('canvas');
+  canvas.style.position='fixed';
+  canvas.style.left=0; canvas.style.top=0; canvas.style.width='100%'; canvas.style.height='100%';
+  canvas.width = innerWidth; canvas.height = innerHeight;
+  overlay.appendChild(canvas);
+  const ctx = canvas.getContext('2d');
+  const pieces = [];
+  const colors = ['#FFD166','#FF6B6B','#7DD3FC','#7EF3A2','#C084FC'];
+  for(let i=0;i<80;i++){
+    pieces.push({
+      x: Math.random()*canvas.width,
+      y: Math.random()*canvas.height - canvas.height*0.2,
+      vx: (Math.random()-0.5)*6,
+      vy: Math.random()*4+2,
+      size: Math.random()*8+6,
+      color: colors[Math.floor(Math.random()*colors.length)],
+      rot: Math.random()*360,
+      vr: (Math.random()-0.5)*8
+    });
+  }
+
+  let t0 = performance.now();
+  function frame(t){
+    const dt = (t - t0) / 1000;
+    t0 = t;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    for(const p of pieces){
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.08;
+      p.rot += p.vr;
+      ctx.save();
+      ctx.translate(p.x,p.y);
+      ctx.rotate(p.rot * Math.PI/180);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size*0.6);
+      ctx.restore();
+    }
+    // keep animating while pieces are on screen
+    if(pieces.some(p=>p.y < canvas.height+100)){
+      requestAnimationFrame(frame);
+    } else {
+      // remove canvas after a bit
+      setTimeout(()=> { try{ canvas.remove(); clearOverlay(); }catch(e){} }, 600);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ===== Controls & UI wiring ===== */
+
+difficultySelect.addEventListener('change', ()=>{
+  applyDifficulty(difficultySelect.value);
+  restart();
+});
+
+restartBtn.addEventListener('click', ()=> restart());
+
+themeToggle.addEventListener('click', ()=>{
+  document.documentElement.classList.toggle('light');
+  const pressed = document.documentElement.classList.contains('light');
+  themeToggle.setAttribute('aria-pressed', String(pressed));
+});
+
+/* Restart convenience */
+function restart(){
+  // clear overlay and re-init
+  clearOverlay();
+  applyDifficulty(difficultySelect.value);
+  resetGame();
+}
+
+/* Global keyboard shortcuts */
+window.addEventListener('keydown', (e)=>{
+  if(e.key === 'F2'){
+    e.preventDefault(); restart();
+  }
+});
+
+/* Prevent context menu on board for mobile niceness */
+boardContainer.addEventListener('contextmenu', e => e.preventDefault());
+
+/* Initialization */
+function init(){
+  const initial = difficultySelect.value || 'normal';
+  applyDifficulty(initial);
+  resetGame();
+  loadHighscore();
+
+  // expose some debug helpers in dev console (optional)
+  window._ms_state = state;
+}
+
+/* ===== Non-obvious notes in comments =====
+ - We delay mine placement until the first left click so we can guarantee the first click + neighbors are safe.
+ - Flood fill uses BFS to avoid stack overflow on large boards.
+ - Long-press detection uses pointer events; we clear on pointerup/pointercancel to avoid false positives.
+ - We use buttons for cells for accessibility (tab/focus/keyboard).
+ - We avoid creating additional DOM nodes for hidden content; cell text content is used for flags/mines/numbers.
+ - Confetti is a lightweight canvas animation appended to overlay; removed after particles exit screen.
+*/
+
+/* Initialize the app */
+init();
+
+/* Expose restart to some button */
+function onLoseExploded(r,c){ onLose(r,c); }
+
+</script>
+</body>
+</html>
